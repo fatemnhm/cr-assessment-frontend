@@ -3,15 +3,17 @@ import { CrListComponent } from './cr-list.component';
 import { SessionService } from '../../session/session.service';
 import { users } from '../../api/fixtures';
 import { ReqUser } from '../../models/cr.models';
+import { CrApiService } from '../../api/cr-api.service';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-async function render(user: ReqUser): Promise<ComponentFixture<CrListComponent>> {
+async function render(user: ReqUser, setup?: (api: CrApiService) => void): Promise<ComponentFixture<CrListComponent>> {
 	TestBed.configureTestingModule({
 		imports: [CrListComponent],
 		providers: [{ provide: SessionService, useValue: { user } }],
 	});
 	await TestBed.compileComponents();
+	setup?.(TestBed.inject(CrApiService)); // e.g. make the first load fail
 	const fixture = TestBed.createComponent(CrListComponent);
 	fixture.detectChanges(); // ngOnInit -> load()
 	await flush(); // let the mock API resolve
@@ -52,5 +54,18 @@ describe('CrListComponent', () => {
 
 		expect(fixture.nativeElement.querySelectorAll('.cr-list__row').length).toBe(0);
 		expect(fixture.nativeElement.querySelector('.cr-list__no-match')).not.toBeNull();
+	});
+
+	it('shows the error state when the list fails to load, and Retry recovers', async () => {
+		const fixture = await render(users.approver, (api) => (api.failNext = true));
+		const error = fixture.nativeElement.querySelector('.cr-list__error');
+		expect(error.textContent).toContain('Network error');
+		expect(fixture.nativeElement.querySelector('.cr-list__table')).toBeNull();
+
+		error.querySelector('button').click();
+		await flush();
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('.cr-list__error')).toBeNull();
+		expect(fixture.nativeElement.querySelectorAll('.cr-list__row').length).toBe(3);
 	});
 });

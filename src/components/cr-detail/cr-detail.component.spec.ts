@@ -7,12 +7,13 @@ import { CrApiService } from '../../api/cr-api.service';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-async function render(user: ReqUser, id: string): Promise<ComponentFixture<CrDetailComponent>> {
+async function render(user: ReqUser, id: string, setup?: (api: CrApiService) => void): Promise<ComponentFixture<CrDetailComponent>> {
 	TestBed.configureTestingModule({
 		imports: [CrDetailComponent],
 		providers: [{ provide: SessionService, useValue: { user } }],
 	});
 	await TestBed.compileComponents();
+	setup?.(TestBed.inject(CrApiService)); // e.g. make the first load fail
 	const fixture = TestBed.createComponent(CrDetailComponent);
 	fixture.componentInstance.id = id;
 	fixture.detectChanges(); // ngOnInit -> load()
@@ -116,5 +117,50 @@ describe('CrDetailComponent', () => {
 		expect(fixture.nativeElement.querySelector('.cr-detail__header .cr-status').textContent).toContain('REJECTED');
 		const notes = fixture.nativeElement.querySelectorAll('.cr-timeline__note');
 		expect(notes[notes.length - 1].textContent).toBe('Over budget');
+	});
+
+	it('renders the baseline and new totals with the delta', async () => {
+		const fixture = await render(users.approver, 'CR-1');
+		const totals = fixture.nativeElement.querySelector('.cr-detail__totals').textContent;
+		expect(totals).toContain('USD 8,000.00');
+		expect(totals).toContain('USD 8,500.00');
+		expect(fixture.nativeElement.querySelector('.cr-detail__delta').textContent).toContain('USD 500.00');
+	});
+
+	it('shows the error state when the CR fails to load, and Retry recovers', async () => {
+		const fixture = await render(users.approver, 'CR-1', (api) => (api.failNext = true));
+		const error = fixture.nativeElement.querySelector('.cr-detail__error');
+		expect(error.textContent).toContain('Network error');
+		expect(fixture.nativeElement.querySelector('.cr-detail__header')).toBeNull();
+
+		error.querySelector('button').click();
+		await flush();
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('.cr-detail__error')).toBeNull();
+		expect(fixture.nativeElement.querySelector('.cr-detail__header h2').textContent).toContain('Add 1 unit of SKU-A');
+	});
+
+	it('shows an error for a CR from another org instead of its data', async () => {
+		const fixture = await render(users.otherOrg, 'CR-1');
+		expect(fixture.nativeElement.querySelector('.cr-detail__error').textContent).toContain('Not found');
+		expect(fixture.nativeElement.querySelector('.cr-actions__approve')).toBeNull();
+	});
+
+	it('refreshes the CR after a failed reject and shows the error', async () => {
+		const fixture = await render(users.approver, 'CR-1');
+		const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('.cr-actions__reason');
+		textarea.value = 'Over budget';
+		textarea.dispatchEvent(new Event('input'));
+		fixture.detectChanges();
+		TestBed.inject(CrApiService).failNext = true;
+		fixture.nativeElement.querySelector('.cr-actions__reject-btn').click();
+		await flush();
+		await flush();
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('.cr-actions__error').textContent).toContain("Couldn't confirm the rejection");
+		// The mock saves before reporting the network error, so the refreshed status is REJECTED and no more actions are offered.
+		expect(fixture.nativeElement.querySelector('.cr-detail__header .cr-status').textContent).toContain('REJECTED');
+		expect(fixture.nativeElement.querySelector('.cr-actions__approve').disabled).toBe(true);
+		expect(fixture.nativeElement.querySelector('.cr-actions__reject-btn')).toBeNull();
 	});
 });

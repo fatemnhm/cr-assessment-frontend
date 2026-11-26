@@ -50,11 +50,15 @@ The diff is a pure function, so I tested it directly. For the screens I used com
 TestBed, because what matters is what the user sees (disabled buttons, errors, order).
 
 - diff: quantity, price and description changes, and identical items
-- list: filter and the no-results message
+- list: filter, the no-results message, and the error state with Retry
 - detail: timeline order, viewer can't act, non-pending CR can't be approved
 - approve works, double click sends one request
 - approve failure shows an error and reloads the CR, so a saved approval can't be sent twice
 - reject is blocked without a reason, and reject works with a trimmed reason
+- reject failure shows an error and reloads the CR, same as approve
+- list and detail load failures show the error state, and Retry recovers
+- a CR from another org shows "Not found" and no actions
+- totals and delta are shown as formatted money (`USD 8,000.00 → USD 8,500.00`, Δ `USD 500.00`)
 
 For failures I used the mock API's `failNext` instead of real delays. I didn't test switching CRs
 quickly while one is loading.
@@ -70,19 +74,6 @@ quickly while one is loading.
 
 ## 6. Where I used AI
 
-- I used Claude to help me understand the project, review my fixes, and help write parts of the
-  actions, the tests and these notes. I went through and ran everything myself.
-
-## 7. What I'd improve with more time
-
-- Refresh the list after approve/reject (it shows the old status until reload)
-- Handle fast switching between CRs while one is still loading, and test it
-- Show exactly which field changed in the diff, plus line totals
-- Accessibility: keyboard support for list rows and screen-reader messages
-- "Approving..." text on the button while it's working
-
-## 6. Where I used AI
-
 I built this solution myself, step by step, using Claude (chat, and Claude Code in VS Code) as a
 reviewer and guide. I made the changes in the codebase, made the design decisions, and checked
 everything by running the tests, lint and build and by clicking through the app.
@@ -90,8 +81,8 @@ everything by running the tests, lint and build and by clicking through the app.
 **Written by me**
 
 - The diff fix: `isSameLine()` in `diff.util.ts`, plus the unit-price regression test in `diff.spec.ts`.
-- The timeline sort (I wrote it with `localeCompare`, then switched to `Date.parse` after review so
-  mixed date formats still sort correctly).
+- The timeline sort: a `localeCompare` on the `at` timestamps, which sorts correctly because the API
+  returns ISO-8601 UTC strings.
 - First versions of the permission check and the reject-reason validation, which I refined after review.
 - Manual testing that found real issues: the timeline fields running together on screen, and the detail
   page showing "Not found" after switching users (both explained in my notes and video).
@@ -106,3 +97,11 @@ everything by running the tests, lint and build and by clicking through the app.
 - Drafting parts of the action flow (`runAction()` and its guards)
 - Drafting parts of the testing and some guiding through out the coding
 - Drafting these notes, which I edited.
+
+## 7. What I'd improve with more time
+
+- Refresh the list after approve/reject (it shows the old status until reload)
+- Handle fast switching between CRs while one is still loading, and test it
+- Show exactly which field changed in the diff, plus line totals
+- Accessibility: keyboard support for list rows and screen-reader messages
+- "Approving..." text on the button while it's working
