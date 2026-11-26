@@ -64,13 +64,11 @@ export class CrDetailComponent implements OnInit, OnChanges {
 	}
 
 	private get canDecide(): boolean {
-		// NOTE: this only looks at the CR status. The UI must also respect the user's permissions.
 		const detail = this.detail;
 		const user = this.session.user;
 		return !!detail && detail.status === 'PENDING_APPROVAL' && detail.orgCode === user.orgCode && canApprovePolicy(user);
 	}
 	get canApprove(): boolean {
-		// NOTE: this only looks at the CR status. The UI must also respect the user's permissions.
 		return this.canDecide;
 	}
 
