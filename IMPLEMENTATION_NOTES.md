@@ -49,10 +49,13 @@ Approve / Reject buttons.
 The diff is a pure function, so I tested it directly. For the screens I used component/DOM tests with
 TestBed, because what matters is what the user sees (disabled buttons, errors, order).
 
-- diff: quantity, price and description changes, and identical items
+- diff: added and removed SKUs, quantity, price and description changes, and identical items; plus a
+  detail-page test that all four row kinds render with the right Before/After cells
 - list: filter, the no-results message, and the error state with Retry
 - detail: timeline order, viewer can't act, non-pending CR can't be approved
 - approve works, double click sends one request
+- on a slow network (`latencyMs`), Approve and Reject are disabled while the request is pending, a
+  second click sends nothing, and the status updates when the response arrives
 - approve failure shows an error and reloads the CR, so a saved approval can't be sent twice
 - reject is blocked without a reason, and reject works with a trimmed reason
 - reject failure shows an error and reloads the CR, same as approve
@@ -60,7 +63,7 @@ TestBed, because what matters is what the user sees (disabled buttons, errors, o
 - a CR from another org shows "Not found" and no actions
 - totals and delta are shown as formatted money (`USD 8,000.00 → USD 8,500.00`, Δ `USD 500.00`)
 
-For failures I used the mock API's `failNext` instead of real delays. I didn't test switching CRs
+For failures I used the mock API's `failNext`, and for slow responses a short `latencyMs` (50 ms). I didn't test switching CRs
 quickly while one is loading.
 
 ## 5. Assumptions

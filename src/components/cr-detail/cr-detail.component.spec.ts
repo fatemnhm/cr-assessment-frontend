@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CrDetailComponent } from './cr-detail.component';
 import { SessionService } from '../../session/session.service';
-import { users } from '../../api/fixtures';
+import { details, users } from '../../api/fixtures';
 import { ReqUser } from '../../models/cr.models';
 import { CrApiService } from '../../api/cr-api.service';
 
@@ -162,5 +162,60 @@ describe('CrDetailComponent', () => {
 		expect(fixture.nativeElement.querySelector('.cr-detail__header .cr-status').textContent).toContain('REJECTED');
 		expect(fixture.nativeElement.querySelector('.cr-actions__approve').disabled).toBe(true);
 		expect(fixture.nativeElement.querySelector('.cr-actions__reject-btn')).toBeNull();
+	});
+
+	it('renders added, removed, changed and unchanged rows in the diff panel', async () => {
+		// No fixture adds or removes a line, so serve CR-1 with SKU-B removed and SKU-C added.
+		const fixture = await render(users.approver, 'CR-1', (api) => {
+			const cr = details['CR-1'];
+			jest.spyOn(api, 'getChangeRequest').mockResolvedValue({
+				...cr,
+				baselineLineItems: [...cr.baselineLineItems, { sku: 'SKU-D', description: 'Widget D', quantity: 2, unitPrice: 50 }],
+				proposedLineItems: [
+					cr.proposedLineItems[0],
+					{ sku: 'SKU-C', description: 'Widget C', quantity: 3, unitPrice: 20 },
+					{ sku: 'SKU-D', description: 'Widget D', quantity: 2, unitPrice: 50 },
+				],
+			});
+		});
+		const rows = Array.from(fixture.nativeElement.querySelectorAll('.cr-diff__row')) as HTMLElement[];
+		const kindOf = (sku: string) => rows.find((r) => r.textContent?.includes(sku))?.getAttribute('data-kind');
+		expect(kindOf('SKU-A')).toBe('changed');
+		expect(kindOf('SKU-B')).toBe('removed');
+		expect(kindOf('SKU-C')).toBe('added');
+		expect(kindOf('SKU-D')).toBe('unchanged');
+		// Removed rows have nothing in "After"; added rows have nothing in "Before".
+		const cells = (sku: string) =>
+			Array.from(rows.find((r) => r.textContent?.includes(sku))?.querySelectorAll('td') ?? []).map((td) => td.textContent?.trim());
+		expect(cells('SKU-B')[3]).toBe('—');
+		expect(cells('SKU-C')[2]).toBe('—');
+		expect(cells('SKU-C')[3]).toBe('3 × USD 20.00');
+	});
+
+	it('disables Approve and Reject while a slow request is pending, then applies the result', async () => {
+		const latencyMs = 50;
+		const fixture = await render(users.approver, 'CR-1');
+		const api = TestBed.inject(CrApiService);
+		const spy = jest.spyOn(api, 'approve');
+		const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('.cr-actions__reason');
+		textarea.value = 'Over budget';
+		textarea.dispatchEvent(new Event('input'));
+		api.latencyMs = latencyMs;
+
+		const approveBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.cr-actions__approve');
+		approveBtn.click();
+		fixture.detectChanges();
+		expect(approveBtn.disabled).toBe(true);
+		expect(fixture.nativeElement.querySelector('.cr-actions__reject-btn').disabled).toBe(true);
+		approveBtn.click(); // a second click on the slow network does nothing
+		expect(spy).toHaveBeenCalledTimes(1);
+		expect(fixture.nativeElement.querySelector('.cr-detail__header .cr-status').textContent).toContain('PENDING_APPROVAL');
+
+		// Our timer is queued after the mock's, with the same delay, so it fires once the response is in.
+		await new Promise((r) => setTimeout(r, latencyMs));
+		await flush();
+		fixture.detectChanges();
+		expect(fixture.nativeElement.querySelector('.cr-detail__header .cr-status').textContent).toContain('APPROVED');
+		expect(spy).toHaveBeenCalledTimes(1);
 	});
 });
